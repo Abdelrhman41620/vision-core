@@ -103,12 +103,25 @@ function writeServerEnv(serverPort, collectorPort) {
   fs.writeFileSync(envPath, `${body}\n`, 'utf8');
 }
 
+// The backend is a Node program. Running it on Electron's own Node works, but
+// native modules (better-sqlite3, lancedb, onnx) are compiled against a
+// specific ABI, so the shell prefers a real Node runtime shipped in
+// resources/vendor/node.exe and falls back to Electron-as-Node.
+function nodeRuntime() {
+  if (app.isPackaged) {
+    const bundled = path.join(process.resourcesPath, 'vendor', 'node.exe');
+    if (fs.existsSync(bundled)) return { exec: bundled, env: {} };
+  }
+  return { exec: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } };
+}
+
 function startChild(name, dir, entry, env) {
-  const child = spawn(process.execPath, [entry], {
+  const runtime = nodeRuntime();
+  const child = spawn(runtime.exec, [entry], {
     cwd: dir,
     env: {
       ...process.env,
-      ELECTRON_RUN_AS_NODE: '1',
+      ...runtime.env,
       NODE_ENV: 'production',
       ...env
     },
@@ -144,6 +157,7 @@ async function boot() {
   const collectorPort = await freePort(8888);
   writeServerEnv(serverPort, collectorPort);
 
+  log('backend runtime:', nodeRuntime().exec);
   log('starting collector on', collectorPort);
   startChild('collector', collectorDir(), path.join(collectorDir(), 'index.js'), {
     STORAGE_DIR: path.join(dataDir(), 'collector-storage'),
