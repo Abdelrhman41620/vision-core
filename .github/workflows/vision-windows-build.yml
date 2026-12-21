@@ -78,6 +78,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path upstream/server/public | Out-Null
           Copy-Item -Recurse -Force upstream/frontend/dist/* upstream/server/public/
 
+      # The backend runs on a real Node runtime so native modules never have to
+      # match Electron's ABI. This is the difference between a build that works
+      # and one that fails at first launch with a module version mismatch.
+      - name: Fetch a standalone Node runtime for the app
+        shell: pwsh
+        run: |
+          $url = "https://nodejs.org/dist/v$env:NODE_VERSION/node-v$env:NODE_VERSION-win-x64.zip"
+          Invoke-WebRequest -Uri $url -OutFile node.zip
+          Expand-Archive -Path node.zip -DestinationPath node-dist -Force
+          New-Item -ItemType Directory -Force -Path upstream/vision-desktop/vendor | Out-Null
+          Copy-Item "node-dist\node-v$env:NODE_VERSION-win-x64\node.exe" upstream/vision-desktop/vendor/node.exe
+          Get-Item upstream/vision-desktop/vendor/node.exe | Select-Object Name, Length
+
       - name: Install the shell's build tools
         working-directory: upstream/vision-desktop
         run: npm install --no-audit --no-fund
