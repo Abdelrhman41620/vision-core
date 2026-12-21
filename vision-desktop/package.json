@@ -1,0 +1,49 @@
+{
+  "name": "vision-desktop",
+  "productName": "Vision",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vision desktop shell around AnythingLLM (stock UI, step 1)",
+  "main": "main.js",
+  "author": "Vision",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.vision.desktop",
+    "productName": "Vision",
+    "asar": false,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../server", "to": "server", "filter": ["**/*", "!node_modules/.cache/**", "!storage/**"] },
+      { "from": "../collector", "to": "collector", "filter": ["**/*", "!node_modules/.cache/**", "!storage/**"] }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Vision-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Vision",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
