@@ -1,0 +1,112 @@
+name: Vision Windows build (stock AnythingLLM UI)
+
+# Step 1 of the Vision plan: prove that the stock AnythingLLM project can be
+# turned into a Windows installer inside a Vision-owned Electron shell.
+# The UI is untouched here; the Vision interface replaces it in a later step.
+#
+# The repository holds only the shell and this workflow. AnythingLLM itself is
+# cloned at a pinned tag at build time, so its MIT licence and notices travel
+# with the source instead of being copied into this repo.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'vision-v*'
+
+concurrency:
+  group: vision-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANYTHINGLLM_TAG: v1.21.0
+  NODE_VERSION: '22.12.0'
+
+jobs:
+  build-windows:
+    name: Build Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout the Vision shell
+        uses: actions/checkout@v4
+
+      - name: Node (server requires >= 22.12)
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Yarn classic (what the project uses)
+        run: |
+          npm install --global yarn@1.22.19
+          yarn --version
+
+      - name: Clone AnythingLLM at the pinned tag and drop the shell in
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch $env:ANYTHINGLLM_TAG https://github.com/Mintplex-Labs/anything-llm upstream
+          Copy-Item -Recurse -Force vision-desktop upstream/vision-desktop
+          git -C upstream rev-parse HEAD | Tee-Object -FilePath upstream-sha.txt
+          Get-Content upstream-sha.txt
+
+      - name: Install server dependencies
+        working-directory: upstream/server
+        run: yarn install --frozen-lockfile --network-timeout 100000
+
+      - name: Install collector dependencies
+        working-directory: upstream/collector
+        run: yarn install --frozen-lockfile --network-timeout 100000
+
+      - name: Install frontend dependencies
+        working-directory: upstream/frontend
+        run: yarn install --frozen-lockfile --network-timeout 100000
+
+      - name: Generate Prisma client for Windows
+        working-directory: upstream/server
+        run: npx prisma generate
+
+      - name: Build the frontend
+        working-directory: upstream/frontend
+        run: yarn build
+
+      # The server serves ./public; the official Docker image does exactly this
+      # (docker/Dockerfile: COPY frontend/dist -> server/public).
+      - name: Move the built UI into the server
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path upstream/server/public | Out-Null
+          Copy-Item -Recurse -Force upstream/frontend/dist/* upstream/server/public/
+
+      - name: Install the shell's build tools
+        working-directory: upstream/vision-desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Package with electron-builder (NSIS, per-user, unsigned)
+        working-directory: upstream/vision-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: List what was produced
+        shell: pwsh
+        run: Get-ChildItem -Recurse -File upstream/vision-desktop/release | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: vision-windows-installer
+          path: |
+            upstream/vision-desktop/release/*.exe
+            upstream/vision-desktop/release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vision-build-logs
+          path: upstream/vision-desktop/release/**/*.log
+          if-no-files-found: ignore
+          retention-days: 7
