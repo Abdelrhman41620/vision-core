@@ -30,7 +30,8 @@
     ],
     "extraResources": [
       { "from": "../server", "to": "server", "filter": ["**/*", "!node_modules/.cache/**", "!storage/**"] },
-      { "from": "../collector", "to": "collector", "filter": ["**/*", "!node_modules/.cache/**", "!storage/**"] }
+      { "from": "../collector", "to": "collector", "filter": ["**/*", "!node_modules/.cache/**", "!storage/**"] },
+      { "from": "vendor", "to": "vendor", "filter": ["**/*"] }
     ],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
