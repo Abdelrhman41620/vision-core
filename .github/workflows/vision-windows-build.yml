@@ -50,6 +50,20 @@ jobs:
           git -C upstream rev-parse HEAD | Tee-Object -FilePath upstream-sha.txt
           Get-Content upstream-sha.txt
 
+      # windows-latest now ships Visual Studio 2026 (internal version 18.x), and
+      # the node-gyp bundled with Node 22 cannot detect it: it reports "unknown
+      # version undefined" and every native module falls back to a failed source
+      # build. node-gyp v12.1.0 added VS2026 support (nodejs/node-gyp#3282), so
+      # the build points npm/yarn at a newer one.
+      - name: Use a node-gyp that knows Visual Studio 2026
+        shell: pwsh
+        run: |
+          npm install --global node-gyp@12
+          $gyp = Join-Path (npm root -g) 'node-gyp\bin\node-gyp.js'
+          if (-not (Test-Path $gyp)) { throw "node-gyp was not installed where expected: $gyp" }
+          "npm_config_node_gyp=$gyp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          node $gyp --version
+
       - name: Install server dependencies
         working-directory: upstream/server
         run: yarn install --frozen-lockfile --network-timeout 100000
